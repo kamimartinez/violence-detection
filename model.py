@@ -2,6 +2,7 @@
 # Paso 1 del refinamiento: early stopping
 # Paso 2: 3 bloques convolucionales + GlobalAveragePooling2D + Dropout
 # Paso 3: data augmentation
+# Paso 4: transfer learning con MobileNetV2 (base congelada)
 
 import os
 import shutil
@@ -12,7 +13,7 @@ from PIL import Image
 
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense, Conv2D, MaxPooling2D, GlobalAveragePooling2D, Dropout
+from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout, Rescaling
 from tensorflow.keras.layers import RandomFlip, RandomRotation, RandomZoom, RandomBrightness, RandomContrast
 from tensorflow.keras.callbacks import EarlyStopping
 
@@ -23,7 +24,7 @@ tf.random.set_seed(42)
 
 IMG = 128          # tamaño de las imágenes (128 x 128)
 EPOCHS = 40        # máximo; early stopping decide cuándo parar
-CORRIDA = "Paso 3: data augmentation"   # nombre de la corrida en resultados.csv
+CORRIDA = "Paso 4: transfer learning MobileNetV2 (base congelada)"   # nombre de la corrida en resultados.csv
 
 
 # Rutas
@@ -97,9 +98,13 @@ plt.show()
 print(f"label : {labels[train_labels[0]]}")
 
 
+# MobileNetV2 preentrenada en ImageNet, sin su capa de clasificación
+base = tf.keras.applications.MobileNetV2(input_shape=(IMG, IMG, 3),
+                                         include_top=False, weights="imagenet")
+base.trainable = False   # se congela
+
+
 # Construir el modelo
-# 3 bloques convolucionales; GlobalAveragePooling2D en lugar de Flatten
-# para no tener una capa densa con millones de parámetros
 model = Sequential([
     tf.keras.Input(shape=(IMG, IMG, 3)),
     # Data augmentation
@@ -108,12 +113,9 @@ model = Sequential([
     RandomZoom(0.1),
     RandomBrightness(0.2, value_range=(0, 1)),
     RandomContrast(0.2),
-    Conv2D(32, (3, 3), activation="relu", padding="same"),
-    MaxPooling2D((2, 2)),
-    Conv2D(64, (3, 3), activation="relu", padding="same"),
-    MaxPooling2D((2, 2)),
-    Conv2D(128, (3, 3), activation="relu", padding="same"),
-    MaxPooling2D((2, 2)),
+    # MobileNetV2 espera valores entre -1 y 1
+    Rescaling(2.0, offset=-1.0),
+    base,
     GlobalAveragePooling2D(),
     Dense(128, activation="relu"),
     Dropout(0.5),
