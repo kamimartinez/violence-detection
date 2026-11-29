@@ -1,5 +1,6 @@
 # CNN sencilla para clasificar violencia / no violencia
 # Paso 1 del refinamiento: early stopping
+# Paso 2: 3 bloques convolucionales + GlobalAveragePooling2D + Dropout
 
 import os
 import shutil
@@ -10,7 +11,7 @@ from PIL import Image
 
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense, Flatten, Conv2D, MaxPooling2D
+from tensorflow.keras.layers import Dense, Conv2D, MaxPooling2D, GlobalAveragePooling2D, Dropout
 from tensorflow.keras.callbacks import EarlyStopping
 
 print("TensorFlow", tf.__version__)
@@ -19,7 +20,7 @@ np.random.seed(42)
 tf.random.set_seed(42)
 
 IMG = 128          # tamaño de las imágenes (128 x 128)
-EPOCHS = 20
+EPOCHS = 40        # máximo; early stopping decide cuándo parar
 
 
 # Rutas
@@ -94,12 +95,19 @@ print(f"label : {labels[train_labels[0]]}")
 
 
 # Construir el modelo
+# 3 bloques convolucionales; GlobalAveragePooling2D en lugar de Flatten
+# para no tener una capa densa con millones de parámetros
 model = Sequential([
     tf.keras.Input(shape=(IMG, IMG, 3)),
-    Conv2D(16, (3, 3), activation="relu"),
-    MaxPooling2D((3, 3)),
-    Flatten(),
+    Conv2D(32, (3, 3), activation="relu", padding="same"),
+    MaxPooling2D((2, 2)),
+    Conv2D(64, (3, 3), activation="relu", padding="same"),
+    MaxPooling2D((2, 2)),
+    Conv2D(128, (3, 3), activation="relu", padding="same"),
+    MaxPooling2D((2, 2)),
+    GlobalAveragePooling2D(),
     Dense(128, activation="relu"),
+    Dropout(0.5),
     Dense(2)
 ])
 
