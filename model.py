@@ -233,7 +233,7 @@ from sklearn.metrics import f1_score, balanced_accuracy_score, recall_score
 
 # Resultados de la corrida (se agregan como una fila a resultados.csv)
 resultado = {
-    "corrida": "PASO3",
+    "corrida": CORRIDA,
     "fecha": pd.Timestamp.now(tz="America/Mexico_City").strftime("%Y-%m-%d %H:%M"),
     "parametros": model.count_params(),
     "epocas": len(df),

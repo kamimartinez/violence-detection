@@ -13,13 +13,13 @@ IMAGES_DIR = os.path.join(CARPETA, "images")
 
 
 # Cargar el modelo
-modelo_local = os.path.join(CARPETA, "baseline.keras")
+modelo_local = os.path.join(CARPETA, "model.keras")
 if os.path.exists(modelo_local):
     ruta_modelo = modelo_local
 else:
     from google.colab import drive
     drive.mount("/content/drive")
-    ruta_modelo = "/content/drive/MyDrive/violence-detection/baseline.keras"
+    ruta_modelo = "/content/drive/MyDrive/violence-detection/model.keras"
 
 print("Cargando modelo:", ruta_modelo)
 model = tf.keras.models.load_model(ruta_modelo)
