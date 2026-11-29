@@ -1,6 +1,7 @@
 # CNN sencilla para clasificar violencia / no violencia
 # Paso 1 del refinamiento: early stopping
 # Paso 2: 3 bloques convolucionales + GlobalAveragePooling2D + Dropout
+# Paso 3: data augmentation
 
 import os
 import shutil
@@ -12,6 +13,7 @@ from PIL import Image
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Dense, Conv2D, MaxPooling2D, GlobalAveragePooling2D, Dropout
+from tensorflow.keras.layers import RandomFlip, RandomRotation, RandomZoom, RandomBrightness, RandomContrast
 from tensorflow.keras.callbacks import EarlyStopping
 
 print("TensorFlow", tf.__version__)
@@ -21,6 +23,7 @@ tf.random.set_seed(42)
 
 IMG = 128          # tamaño de las imágenes (128 x 128)
 EPOCHS = 40        # máximo; early stopping decide cuándo parar
+CORRIDA = "Paso 3: data augmentation"   # nombre de la corrida en resultados.csv
 
 
 # Rutas
@@ -99,6 +102,12 @@ print(f"label : {labels[train_labels[0]]}")
 # para no tener una capa densa con millones de parámetros
 model = Sequential([
     tf.keras.Input(shape=(IMG, IMG, 3)),
+    # Data augmentation
+    RandomFlip("horizontal"),
+    RandomRotation(0.05),
+    RandomZoom(0.1),
+    RandomBrightness(0.2, value_range=(0, 1)),
+    RandomContrast(0.2),
     Conv2D(32, (3, 3), activation="relu", padding="same"),
     MaxPooling2D((2, 2)),
     Conv2D(64, (3, 3), activation="relu", padding="same"),
@@ -149,14 +158,14 @@ plt.show()
 
 # Evaluar
 print("Evaluando en val...")
-loss, accuracy = model.evaluate(val_images, val_labels)
-print("val loss", loss)
-print("val acc", accuracy)
+val_loss, val_acc = model.evaluate(val_images, val_labels)
+print("val loss", val_loss)
+print("val acc", val_acc)
 
 print("Evaluando en test...")
-loss, accuracy = model.evaluate(test_images, test_labels)
-print("test loss", loss)
-print("test acc", accuracy)
+test_loss, test_acc = model.evaluate(test_images, test_labels)
+print("test loss", test_loss)
+print("test acc", test_acc)
 
 
 # Predicción de una imagen al azar del test
@@ -181,9 +190,38 @@ df.to_csv(os.path.join(DRIVE, "model_history.csv"), index=False)
 print("Modelo guardado en", os.path.join(DRIVE, "model.keras"))
 
 from sklearn.metrics import confusion_matrix, classification_report
+from sklearn.metrics import f1_score, balanced_accuracy_score, recall_score
+
+# Resultados de la corrida (se agregan como una fila a resultados.csv)
+resultado = {
+    "corrida": "PASO3",
+    "fecha": pd.Timestamp.now(tz="America/Mexico_City").strftime("%Y-%m-%d %H:%M"),
+    "parametros": model.count_params(),
+    "epocas": len(df),
+    "mejor_epoca": int(df["val_loss"].idxmin()) + 1,
+    "val_loss": val_loss, "val_acc": val_acc,
+    "test_loss": test_loss, "test_acc": test_acc,
+}
 
 for nombre, imagenes, y in [("val", val_images, val_labels), ("test", test_images, test_labels)]:
     pred_clase = np.argmax(model.predict(imagenes, verbose=0), axis=1)
     print(f"\nMatriz de confusión ({nombre}):")
     print(pd.DataFrame(confusion_matrix(y, pred_clase), index=labels, columns=labels))
     print(classification_report(y, pred_clase, target_names=labels, digits=3))
+
+    recall = recall_score(y, pred_clase, average=None)
+    resultado[f"{nombre}_macro_f1"] = f1_score(y, pred_clase, average="macro")
+    resultado[f"{nombre}_balanced_acc"] = balanced_accuracy_score(y, pred_clase)
+    resultado[f"{nombre}_recall_non_violence"] = recall[0]
+    resultado[f"{nombre}_recall_violence"] = recall[1]
+    resultado[f"{nombre}_pred_violence"] = int(pred_clase.sum())
+
+
+# Guardar resultados
+ruta_resultados = os.path.join(DRIVE, "resultados.csv")
+fila = pd.DataFrame([resultado])
+if os.path.exists(ruta_resultados):
+    fila = pd.concat([pd.read_csv(ruta_resultados), fila], ignore_index=True)
+fila.to_csv(ruta_resultados, index=False)
+print(f"\nResultados agregados a {ruta_resultados}")
+print(fila.round(3).to_string(index=False))
