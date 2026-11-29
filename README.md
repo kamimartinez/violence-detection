@@ -1,5 +1,9 @@
 # violence-detection
 
+La revisión de videos con escenas violentas expone a quienes trabajan en el sistema de justicia a contenido que puede generar estrés traumático secundario. En este trabajo se entrenó un clasificador de imágenes que distingue escenas violentas de no violentas, con fotogramas del conjunto Real Life Violence Situations para entrenamiento y validación, y fotogramas del conjunto de Bianculli et al. como prueba. Para evitar data leakage entre subconjuntos, las imágenes se agruparon por la similitud de sus embeddings antes de hacer la partición. A partir de una CNN sencilla con overfitting, el modelo se mejoró en cinco pasos: early stopping, una arquitectura con global average pooling y dropout, data augmentation, transfer learning con MobileNetV2 y fine-tuning. La accuracy en validación pasó de 0.739 a 0.901. Sin embargo, en el conjunto de prueba ningún modelo superó una balanced accuracy de 0.52, lo que muestra que el modelo no generaliza a un dominio distinto al de entrenamiento.
+
+
+
 Clasificación de imágenes en **violencia** / **no violencia** con deep learning (Módulo 7).
 
 - **Entrenamiento y validación:** [Real Life Violence Situations – 11K images](https://www.kaggle.com/datasets/abdulmananraja/real-life-violence-situations) (Kaggle).
