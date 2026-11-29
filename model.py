@@ -3,6 +3,7 @@
 # Paso 2: 3 bloques convolucionales + GlobalAveragePooling2D + Dropout
 # Paso 3: data augmentation
 # Paso 4: transfer learning con MobileNetV2 (base congelada)
+# Paso 5: fine-tuning de las últimas capas de MobileNetV2
 
 import os
 import shutil
@@ -13,9 +14,9 @@ from PIL import Image
 
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout, Rescaling
+from tensorflow.keras.layers import Dense, GlobalAveragePooling2D, Dropout, Rescaling, BatchNormalization
 from tensorflow.keras.layers import RandomFlip, RandomRotation, RandomZoom, RandomBrightness, RandomContrast
-from tensorflow.keras.callbacks import EarlyStopping
+from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint
 
 print("TensorFlow", tf.__version__)
 
@@ -24,7 +25,9 @@ tf.random.set_seed(42)
 
 IMG = 128          # tamaño de las imágenes (128 x 128)
 EPOCHS = 40        # máximo; early stopping decide cuándo parar
-CORRIDA = "Paso 4: transfer learning MobileNetV2 (base congelada)"   # nombre de la corrida en resultados.csv
+EPOCHS_FT = 20     # máximo de épocas del fine-tuning
+FINE_TUNE_AT = 100 # las capas de MobileNetV2 antes de esta se quedan congeladas
+CORRIDA = "Paso 5: fine-tuning MobileNetV2 (desde la capa 100)"   # nombre de la corrida en resultados.csv
 
 
 # Rutas
@@ -140,15 +143,49 @@ early_stopping = EarlyStopping(monitor="val_loss", patience=5,
                                restore_best_weights=True, verbose=1)
 
 
-# Entrenar
+# Guarda los pesos con el menor val_loss de las dos fases
+ruta_pesos = "/content/mejores_pesos.weights.h5"
+checkpoint = ModelCheckpoint(ruta_pesos, monitor="val_loss",
+                             save_best_only=True, save_weights_only=True)
+
+
+# Fase 1: entrenar solo las capas nuevas (base congelada)
 print("Entrenando...")
 history = model.fit(train_images, train_labels, epochs=EPOCHS,
                     validation_data=(val_images, val_labels),
-                    callbacks=[early_stopping])
+                    callbacks=[early_stopping, checkpoint])
+epocas_fase1 = len(history.history["loss"])
 
-df = pd.DataFrame(history.history)
+
+# Fase 2: fine-tuning de las últimas capas de MobileNetV2
+base.trainable = True
+for capa in base.layers[:FINE_TUNE_AT]:
+    capa.trainable = False
+# Las capas BatchNormalization se quedan congeladas para no cambiar sus estadísticas
+for capa in base.layers:
+    if isinstance(capa, BatchNormalization):
+        capa.trainable = False
+
+print("Capas de MobileNetV2 entrenables:", sum(c.trainable for c in base.layers), "de", len(base.layers))
+print("Parámetros entrenables:", int(sum(np.prod(w.shape) for w in model.trainable_weights)))
+
+# Learning rate más bajo para no deshacer lo que ya aprendió MobileNetV2
+model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-5),
+              loss=tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+              metrics=["accuracy"])
+
+print("Fine-tuning...")
+history_ft = model.fit(train_images, train_labels, epochs=EPOCHS_FT,
+                       validation_data=(val_images, val_labels),
+                       callbacks=[early_stopping, checkpoint])
+
+# Regresar a los pesos con el menor val_loss de las dos fases
+model.load_weights(ruta_pesos)
+
+df = pd.concat([pd.DataFrame(history.history), pd.DataFrame(history_ft.history)], ignore_index=True)
+df["fase"] = ["base congelada"] * epocas_fase1 + ["fine-tuning"] * (len(df) - epocas_fase1)
 print(df)
-print("Épocas entrenadas:", len(df))
+print("Épocas entrenadas:", len(df), f"({epocas_fase1} con la base congelada + {len(df) - epocas_fase1} de fine-tuning)")
 print("Mejor época (val_loss mínimo):", df["val_loss"].idxmin() + 1)
 
 df.plot(y=["loss", "val_loss"], title="Loss vs Epoch")
